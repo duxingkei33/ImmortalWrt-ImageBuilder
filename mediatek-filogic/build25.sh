@@ -102,6 +102,70 @@ else
 fi
 
 
+# ============ MaoFan 主题（猫点饭） ============
+# 上游只发布 .ipk（opkg），而 25.12 是 apk 系统。按上游 install.sh 在 apk 环境下的官方做法：
+# 把三个 ipk 里的 data.tar.gz 直接解开进 rootfs overlay，主题注册交给 /etc/uci-defaults。
+MAOFAN_VERSION="${MAOFAN_VERSION:-1.3.4}"
+if [ "$ENABLE_MAOFAN" = "1" ]; then
+    echo "✅ 安装 MaoFan 主题 v${MAOFAN_VERSION}（overlay 方式）"
+    MF_BASE="https://github.com/huladabang/luci-theme-maofan/releases/download/v${MAOFAN_VERSION}"
+    MF_FILES="/home/build/immortalwrt/files"
+    rm -rf /tmp/maofan && mkdir -p /tmp/maofan
+    for p in luci-theme-maofan luci-app-maofan maofan-data; do
+        ipk="${p}_${MAOFAN_VERSION}-r1_all.ipk"
+        if ! wget -q -O "/tmp/maofan/$ipk" "$MF_BASE/$ipk"; then
+            echo "❌ MaoFan 下载失败: $ipk"; exit 1
+        fi
+        rm -rf "/tmp/maofan/un_$p" && mkdir -p "/tmp/maofan/un_$p"
+        if ! tar -xzf "/tmp/maofan/$ipk" -C "/tmp/maofan/un_$p"; then
+            echo "❌ MaoFan ipk 解包失败: $ipk"; exit 1
+        fi
+        if ! tar -xzf "/tmp/maofan/un_$p/data.tar.gz" -C "$MF_FILES"; then
+            echo "❌ MaoFan data.tar.gz 释放失败: $ipk"; exit 1
+        fi
+        echo "   + $ipk"
+    done
+
+    # 内置零依赖 STUN 探针（按目标平台架构取二进制，找不到就跳过）
+    case "$TARGET_PLATFORM" in
+        mediatek/filogic|mediatek/mt7622|qualcommax/*|ipq807x/*) STUN_ARCH=arm64 ;;
+        ramips/mt7621)                                            STUN_ARCH=mipsel ;;
+        bcm53xx/generic|ipq40xx/generic)                          STUN_ARCH=armv7 ;;
+        *)                                                        STUN_ARCH="" ;;
+    esac
+    if [ -n "$STUN_ARCH" ]; then
+        if wget -q -O "$MF_FILES/usr/libexec/maofan-stun" "$MF_BASE/maofan-stun-linux-$STUN_ARCH"; then
+            chmod 0755 "$MF_FILES/usr/libexec/maofan-stun"
+            echo "   + maofan-stun-linux-$STUN_ARCH → /usr/libexec/maofan-stun"
+        else
+            echo "   ⚠ maofan-stun-linux-$STUN_ARCH 下载失败，跳过二进制探针"
+        fi
+    else
+        echo "   ⚠ 平台 ${TARGET_PLATFORM:-unknown} 没有对应 maofan-stun，跳过二进制探针"
+    fi
+
+    # 等价于 postinst 里的 /etc/init.d/maofan-collector enable（init 脚本 START=95）
+    mkdir -p "$MF_FILES/etc/rc.d"
+    ln -sf ../init.d/maofan-collector "$MF_FILES/etc/rc.d/S95maofan-collector"
+
+    # 落盘自检：关键文件缺一个就中止，避免刷进固件才发现
+    for f in www/luci-static/maofan/theme.js \
+             usr/share/ucode/luci/template/themes/maofan/header.ut \
+             etc/uci-defaults/30-luci-theme-maofan \
+             etc/config/maofan \
+             etc/init.d/maofan-collector \
+             usr/share/maofan/collector.uc \
+             usr/libexec/rpcd/maofan; do
+        if [ ! -e "$MF_FILES/$f" ]; then
+            echo "❌ MaoFan overlay 缺少 $f"; exit 1
+        fi
+    done
+    echo "✅ MaoFan overlay 就绪（files 目录合计 $(du -sh $MF_FILES | cut -f1)）"
+else
+    echo "⚪️ 未选择 MaoFan 主题"
+fi
+
+
 # 构建镜像
 echo "$(date '+%Y-%m-%d %H:%M:%S') - Building image with the following packages:"
 echo "$PACKAGES"
@@ -114,3 +178,15 @@ if [ $? -ne 0 ]; then
 fi
 
 echo "$(date '+%Y-%m-%d %H:%M:%S') - Build completed successfully."
+
+# 构建后自检：确认 MaoFan 文件真的进了 rootfs（ImageBuilder 组装目录）
+if [ "$ENABLE_MAOFAN" = "1" ]; then
+    ROOT_HIT=$(find build_dir -maxdepth 6 -type f -path '*www/luci-static/maofan/theme.js' 2>/dev/null | head -1)
+    if [ -n "$ROOT_HIT" ]; then
+        echo "✅ rootfs 已包含 MaoFan 主题: $ROOT_HIT"
+        ls -la "$(dirname "$ROOT_HIT")" | head -12
+    else
+        echo "❌ rootfs 中找不到 /www/luci-static/maofan/theme.js，overlay 没生效"
+        exit 1
+    fi
+fi

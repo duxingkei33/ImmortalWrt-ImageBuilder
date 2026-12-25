@@ -524,7 +524,7 @@ on:
         description: "额外要装的包（官方feed，空格或逗号分隔）。内核驱动写 kmod-xxx，应用写 luci-app-xxx / luci-i18n-xxx-zh-cn，例：kmod-usb-net-rtl8152 luci-i18n-frpc-zh-cn"
         required: false
       third_party_packages:
-        description: "第三方插件（wukongdaily/apk 仓库，空格或逗号分隔），例：luci-app-lucky lucky luci-i18n-lucky-zh-cn"
+        description: "第三方插件（wukongdaily/apk 仓库，空格或逗号分隔），例：luci-app-lucky lucky luci-i18n-lucky-zh-cn。另：写 luci-theme-maofan 即安装 MaoFan（猫点饭）主题三件套（走其 GitHub Release，不来自 apk 仓库）"
         required: false
 
 
@@ -562,10 +562,20 @@ jobs:
           }
           E=$(clean "$RAW_EXTRA")
           T=$(clean "$RAW_THIRD")
+          # MaoFan 主题（猫点饭）不在 wukongdaily/apk 仓库里，只发 .ipk。
+          # 这里把它从第三方列表里摘出来，改为 GitHub Release 下载 + overlay 安装（见 build25.sh）
+          MAOFAN=0
+          if echo " $T " | grep -q ' luci-theme-maofan '; then
+            MAOFAN=1
+            T=$(echo " $T " | sed -e 's/ luci-theme-maofan / /g' -e 's/ luci-app-maofan / /g' -e 's/ maofan-data / /g' \
+                  | tr -s ' ' | sed 's/^ //; s/ $//')
+          fi
           echo "EXTRA_PACKAGES=$E" >> "$GITHUB_ENV"
           echo "THIRDPARTY_PACKAGES=$T" >> "$GITHUB_ENV"
+          echo "ENABLE_MAOFAN=$MAOFAN" >> "$GITHUB_ENV"
           echo "官方 feed 追加包: ${E:-（无）}"
           echo "第三方插件: ${T:-（无）}"
+          echo "MaoFan 主题: $([ "$MAOFAN" = "1" ] && echo 启用 || echo 未启用)"
 
       - name: Validate PPPoE Inputs
         run: |
@@ -672,6 +682,8 @@ jobs:
               -e INCLUDE_DOCKER=$include_docker \
               -e EXTRA_PACKAGES="$EXTRA_PACKAGES" \
               -e THIRDPARTY_PACKAGES="$THIRDPARTY_PACKAGES" \
+              -e ENABLE_MAOFAN="$ENABLE_MAOFAN" \
+              -e TARGET_PLATFORM="${{ env.platform }}" \
               -e ENABLE_PPPOE=${{ inputs.enable_pppoe }} \
               -e PPPOE_ACCOUNT=${{ inputs.pppoe_account }} \
               -e PPPOE_PASSWORD=${{ inputs.pppoe_password }} \
