@@ -183,8 +183,15 @@ echo "$(date '+%Y-%m-%d %H:%M:%S') - Build completed successfully."
 if [ "$ENABLE_MAOFAN" = "1" ]; then
     ROOT_HIT=$(find build_dir -maxdepth 6 -type f -path '*www/luci-static/maofan/theme.js' 2>/dev/null | head -1)
     if [ -n "$ROOT_HIT" ]; then
+        ROOT_FS=$(echo "$ROOT_HIT" | sed 's:/www/luci-static/maofan/theme.js::')
         echo "✅ rootfs 已包含 MaoFan 主题: $ROOT_HIT"
         ls -la "$(dirname "$ROOT_HIT")" | head -12
+        for f in etc/uci-defaults/30-luci-theme-maofan etc/config/maofan usr/share/maofan/collector.uc usr/libexec/rpcd/maofan; do
+            echo "   rootfs $f: $([ -e "$ROOT_FS/$f" ] && echo OK || echo MISSING)"
+        done
+        echo "   rootfs rc.d 链接: $(ls -l "$ROOT_FS/etc/rc.d/" 2>/dev/null | grep maofan | awk '{print $9, $10, $11}')"
+        [ -e "$ROOT_FS/etc/uci-defaults/30-luci-theme-maofan" ] || { echo "❌ rootfs 缺少 uci-defaults，主题不会被注册"; exit 1; }
+        [ -L "$ROOT_FS/etc/rc.d/S95maofan-collector" ] || { echo "❌ rootfs 缺少 rc.d 启动链接"; exit 1; }
     else
         echo "❌ rootfs 中找不到 /www/luci-static/maofan/theme.js，overlay 没生效"
         exit 1

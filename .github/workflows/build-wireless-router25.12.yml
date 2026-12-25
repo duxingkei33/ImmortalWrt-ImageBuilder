@@ -671,6 +671,10 @@ jobs:
                   ;;
             esac
           
+            # ${{ env.platform }} 在本 step 里还没生效（GITHUB_ENV 下一 step 才可见），从 GITHUB_ENV 回读
+            PLATFORM_VAL=$(grep '^platform=' "$GITHUB_ENV" | tail -1 | cut -d= -f2)
+            echo "target platform: ${PLATFORM_VAL:-mediatek/filogic}"
+
             docker run --rm -i \
               --user root \
               -v "${{ github.workspace }}/bin:/home/build/immortalwrt/bin" \
@@ -683,7 +687,7 @@ jobs:
               -e EXTRA_PACKAGES="$EXTRA_PACKAGES" \
               -e THIRDPARTY_PACKAGES="$THIRDPARTY_PACKAGES" \
               -e ENABLE_MAOFAN="$ENABLE_MAOFAN" \
-              -e TARGET_PLATFORM="${{ env.platform }}" \
+              -e TARGET_PLATFORM="$PLATFORM_VAL" \
               -e ENABLE_PPPOE=${{ inputs.enable_pppoe }} \
               -e PPPOE_ACCOUNT=${{ inputs.pppoe_account }} \
               -e PPPOE_PASSWORD=${{ inputs.pppoe_password }} \
