@@ -1,5 +1,10 @@
 #!/bin/bash
 source shell/apk-custom-packages.sh
+# 第三方插件（workflow 输入 third_party_packages）→ 并入 CUSTOM_PACKAGES，走 apk 仓库同步
+if [ -n "$THIRDPARTY_PACKAGES" ]; then
+  echo "✅ 追加第三方插件: $THIRDPARTY_PACKAGES"
+  CUSTOM_PACKAGES="$CUSTOM_PACKAGES $THIRDPARTY_PACKAGES"
+fi
 #echo "✅ 你选择了第三方软件包：$CUSTOM_PACKAGES"
 if [ -z "$CUSTOM_PACKAGES" ]; then
   echo "⚪️ 未选择 任何第三方软件包"
@@ -58,8 +63,14 @@ PACKAGES="$PACKAGES luci-i18n-filemanager-zh-cn"
 
 
 # 第三方软件包 合并
-# ======== shell/apk-custom-packages.sh =======
+# ======== shell/apk-custom-packages.sh ========
 PACKAGES="$PACKAGES $CUSTOM_PACKAGES"
+
+# 官方 feed 追加包（workflow 输入 extra_packages）: kmod-xxx / luci-app-xxx / luci-i18n-xxx-zh-cn ...
+if [ -n "$EXTRA_PACKAGES" ]; then
+  echo "✅ 追加官方 feed 包: $EXTRA_PACKAGES"
+  PACKAGES="$PACKAGES $EXTRA_PACKAGES"
+fi
 
 
 # 判断是否需要编译 Docker 插件
