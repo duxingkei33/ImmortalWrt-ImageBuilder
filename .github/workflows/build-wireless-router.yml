@@ -517,6 +517,12 @@ on:
       pppoe_password:
         description: "宽带密码 (若启用PPPoE)"
         required: false
+      extra_packages:
+        description: "额外要装的包（官方feed，空格或逗号分隔）。内核驱动写 kmod-xxx，应用写 luci-app-xxx / luci-i18n-xxx-zh-cn"
+        required: false
+      third_party_packages:
+        description: "第三方插件（wukongdaily 插件仓库，空格或逗号分隔），例：luci-app-lucky lucky luci-i18n-lucky-zh-cn"
+        required: false
 
 
 permissions:
@@ -541,6 +547,22 @@ jobs:
           echo "您设置的路由器管理地址是:${{ github.event.inputs.custom_router_ip }}"
           # 后续步骤会将该文件映射到路由器/etc/config/custom_router_ip.txt 以便用于开机脚本99-custom.sh读取用户设置的ip
 
+
+      - name: Normalize extra packages
+        env:
+          RAW_EXTRA: ${{ inputs.extra_packages }}
+          RAW_THIRD: ${{ inputs.third_party_packages }}
+        run: |
+          clean() {
+            echo "$1" | tr ',\t\n' '   ' | tr -s ' ' '\n' \
+              | grep -E '^[A-Za-z0-9][A-Za-z0-9._+-]*$' | sort -u | tr '\n' ' ' | sed 's/ *$//'
+          }
+          E=$(clean "$RAW_EXTRA")
+          T=$(clean "$RAW_THIRD")
+          echo "EXTRA_PACKAGES=$E" >> "$GITHUB_ENV"
+          echo "THIRDPARTY_PACKAGES=$T" >> "$GITHUB_ENV"
+          echo "官方 feed 追加包: ${E:-（无）}"
+          echo "第三方插件: ${T:-（无）}"
 
       - name: Validate PPPoE Inputs
         run: |
@@ -647,6 +669,8 @@ jobs:
               -v "${{ github.workspace }}/mediatek-filogic/build24.sh:/home/build/immortalwrt/build.sh" \
               -e PROFILE=$profile \
               -e INCLUDE_DOCKER=$include_docker \
+              -e EXTRA_PACKAGES="$EXTRA_PACKAGES" \
+              -e THIRDPARTY_PACKAGES="$THIRDPARTY_PACKAGES" \
               -e ENABLE_PPPOE=${{ inputs.enable_pppoe }} \
               -e PPPOE_ACCOUNT=${{ inputs.pppoe_account }} \
               -e PPPOE_PASSWORD=${{ inputs.pppoe_password }} \

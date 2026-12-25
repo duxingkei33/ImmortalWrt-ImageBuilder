@@ -1,5 +1,10 @@
 #!/bin/bash
 source shell/custom-packages.sh
+# 第三方插件（workflow 输入 third_party_packages）→ 并入 CUSTOM_PACKAGES
+if [ -n "$THIRDPARTY_PACKAGES" ]; then
+  echo "✅ 追加第三方插件: $THIRDPARTY_PACKAGES"
+  CUSTOM_PACKAGES="$CUSTOM_PACKAGES $THIRDPARTY_PACKAGES"
+fi
 source shell/switch_repository.sh
 # 该文件实际为imagebuilder容器内的build.sh
 
@@ -70,6 +75,12 @@ if [ "$PROFILE" = "glinet_gl-axt1800" ] || [ "$PROFILE" = "glinet_gl-ax1800" ]; 
 else
     echo "Other Model:$PROFILE"
     PACKAGES="$PACKAGES $CUSTOM_PACKAGES"
+fi
+
+# 官方 feed 追加包（workflow 输入 extra_packages）
+if [ -n "$EXTRA_PACKAGES" ]; then
+    echo "✅ 追加官方 feed 包: $EXTRA_PACKAGES"
+    PACKAGES="$PACKAGES $EXTRA_PACKAGES"
 fi
 
 # 判断是否需要编译 Docker 插件
